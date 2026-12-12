@@ -17,6 +17,7 @@ from urllib.parse import quote
 from events import LicenseEmail
 
 from config import settings
+from icons import ProductIcons
 from repositories import LicenseLine, LicenseRepository
 from schemas.message import EmailMessage
 from templates.render import render
@@ -31,8 +32,9 @@ class LicenseEmailHandler:
 
     kind = "license"
 
-    def __init__(self, licenses: LicenseRepository) -> None:
+    def __init__(self, licenses: LicenseRepository, icons: ProductIcons) -> None:
         self.licenses = licenses
+        self.icons = icons
 
     async def __call__(self, event: LicenseEmail) -> EmailMessage:
         # One license email per order: AuthAPI issues an order's licenses once
@@ -42,14 +44,16 @@ class LicenseEmailHandler:
             return EmailMessage.skip(key, self.kind, event.order_id, "no active license (revoked or not found)")
 
         count = len(data.licenses)
+        icons = await self.icons.urls([line.bundle_id for line in data.licenses])
         html, text = render(
             "license",
             customer_name=_first_name(data.customer_name),
             paddle_order_id=data.paddle_order_id,
             license_count=count,
-            products=_products(data.licenses),
+            products=_products(data.licenses, icons),
             support_email=settings.SUPPORT_EMAIL,
             website_url=settings.WEBSITE_URL,
+            logo_url=settings.LOGO_URL,
         )
         params: Any = {
             "from": settings.EMAIL_FROM,
@@ -65,13 +69,15 @@ class LicenseEmailHandler:
         )
 
 
-def build_handlers(licenses: LicenseRepository | None = None) -> dict[str, EmailHandler]:
+def build_handlers(
+    licenses: LicenseRepository | None = None, icons: ProductIcons | None = None
+) -> dict[str, EmailHandler]:
     """
     Email kind (SendEmail.kind) -> handler. A kind without a handler fails its event: retried, then
     dead-lettered, so it can be replayed once the handler is deployed.
     """
     return {
-        LicenseEmailHandler.kind: LicenseEmailHandler(licenses or LicenseRepository()),
+        LicenseEmailHandler.kind: LicenseEmailHandler(licenses or LicenseRepository(), icons or ProductIcons()),
     }
 
 
@@ -92,8 +98,8 @@ def _format_date(value: datetime | None) -> str | None:
     return f"{value:%B} {value.day}, {value.year}"
 
 
-def _products(lines: list[LicenseLine]) -> list[dict[str, Any]]:
-    """Group the licenses by product, in the order of `lines`"""
+def _products(lines: list[LicenseLine], icons: dict[str, str | None]) -> list[dict[str, Any]]:
+    """Group the licenses by product, in the order of `lines`. `icons`: bundle ID -> icon URL or None"""
     products: dict[str, dict[str, Any]] = {}
     for line in lines:
         product = products.setdefault(
@@ -101,6 +107,7 @@ def _products(lines: list[LicenseLine]) -> list[dict[str, Any]]:
             {
                 "name": line.product_name,
                 "version": line.version,
+                "icon_url": icons.get(line.bundle_id),
                 "download_url": download_url(line.download_path) if line.download_path else None,
                 "licenses": [],
             },

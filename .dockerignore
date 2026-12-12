@@ -10,3 +10,5 @@ tests/
 Dockerfile
 .dockerignore
 README.md
+.preview/
+preview.py

@@ -11,11 +11,11 @@ Thank you for your order ({{ paddle_order_id }}). Here {{ "is your license key" 
 
 {% endfor %}
 {% if product.download_url %}
-  Download the installer: {{ product.download_url }}
+  Download: {{ product.download_url }}
 {% endif %}
 
 {% endfor %}
-To activate: open the extension in Final Cut Pro, paste your key and click Activate. An internet connection is needed for activation.
+To activate: run the installer and enter your license key when prompted. It installs or updates the extension on your Mac and registers your license.
 
 Keep this email: you'll need the key again if you reinstall or change machines.
 

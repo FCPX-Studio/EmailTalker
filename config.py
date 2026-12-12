@@ -35,6 +35,12 @@ class EmailTalkerSettings(BaseSettings):
     DOWNLOAD_STORAGE_BASE_URL: str
     # Website, linked in the emails' footer
     WEBSITE_URL: str = "https://fcpxstudio.shop"
+    # Logo at the top of the emails: a public URL (mail clients block embedded images), served by the website
+    # (Web/public/brand). 400 px wide, shown at 110 px: sharp on retina screens
+    LOGO_URL: str = "https://fcpxstudio.shop/brand/fcpxstudio-logo-400.png"
+    # Icon of each product in the emails, {bundle_id} replaced by Product.bundle_id. Served by the website
+    # (Web/src/app/email/icons): 404 for a product without an icon, then the email shows none. Empty: no icons
+    PRODUCT_ICON_URL: str = "https://fcpxstudio.shop/email/icons/{bundle_id}.png"
 
 
 settings = EmailTalkerSettings()  # type: ignore

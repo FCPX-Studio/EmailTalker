@@ -9,6 +9,7 @@ from repositories import LicenseEmailData, LicenseLine
 def line(product: str = "Trim Assist", key: str = "AAAA-BBBB-CCCC-DDDD", **overrides) -> LicenseLine:
     values = dict(
         product_name=product,
+        bundle_id=f"com.fcpxstudio.{product.replace(' ', '')}",
         version="1.2.0",
         download_path="trim-assist/Trim Assist 1.2.0.pkg",
         license_name="Lifetime",
@@ -30,13 +31,27 @@ class FakeLicenseRepository:
         return self.data
 
 
+class FakeIcons:
+    """ProductIcons stand-in: icons for the given bundle IDs only"""
+
+    def __init__(self, *with_icon: str) -> None:
+        self.with_icon = set(with_icon)
+
+    async def urls(self, bundle_ids: list[str]) -> dict[str, str | None]:
+        return {b: (f"https://icons.test/{b}.png" if b in self.with_icon else None) for b in bundle_ids}
+
+
+def handler(repo: FakeLicenseRepository, icons: FakeIcons | None = None) -> LicenseEmailHandler:
+    return LicenseEmailHandler(repo, icons or FakeIcons())  # type: ignore[arg-type]
+
+
 def data(*licenses: LicenseLine, name: str | None = "Jo Doe") -> LicenseEmailData:
     return LicenseEmailData(paddle_order_id="txn_1", recipient="jo@example.com", customer_name=name, licenses=list(licenses))
 
 
 async def test_license_email() -> None:
     repo = FakeLicenseRepository(data(line()))
-    message = await LicenseEmailHandler(repo)(LicenseEmail(order_id=42, user_license_ids=[7]))  # type: ignore[arg-type]
+    message = await handler(repo)(LicenseEmail(order_id=42, user_license_ids=[7]))  # type: ignore[arg-type]
 
     assert repo.calls == [(42, [7])]
     assert message.idempotency_key == "license:order:42"
@@ -65,19 +80,19 @@ async def test_license_email_groups_keys_by_product() -> None:
         line("Reel Lab", "BBBB-0000-0000-0001", version=None, download_path=None, license_name="1 year",
              activation_seats=1, expires_at=datetime(2027, 12, 12, tzinfo=UTC)),
     ]
-    message = await LicenseEmailHandler(FakeLicenseRepository(data(*lines)))(LicenseEmail(order_id=1, user_license_ids=[1, 2, 3]))  # type: ignore[arg-type]
+    message = await handler(FakeLicenseRepository(data(*lines)))(LicenseEmail(order_id=1, user_license_ids=[1, 2, 3]))  # type: ignore[arg-type]
     params = message.params
     assert params is not None
     text = params["text"]
     assert params["subject"] == "Your FCPX Studio license keys"
     assert text.count("Trim Assist") == 1
-    assert text.count("Download the installer") == 1  # Reel Lab has no version yet
+    assert text.count("Download:") == 1  # Reel Lab has no version yet
     assert "1 machine · valid until December 12, 2027" in text
 
 
 async def test_license_email_escapes_html() -> None:
     repo = FakeLicenseRepository(data(line("<b>Evil</b>"), name="<script>"))
-    message = await LicenseEmailHandler(repo)(LicenseEmail(order_id=1, user_license_ids=[1]))  # type: ignore[arg-type]
+    message = await handler(repo)(LicenseEmail(order_id=1, user_license_ids=[1]))  # type: ignore[arg-type]
     assert message.params is not None
     html = message.params["html"]
     assert "<b>Evil</b>" not in html and "&lt;b&gt;Evil&lt;/b&gt;" in html
@@ -85,13 +100,13 @@ async def test_license_email_escapes_html() -> None:
 
 
 async def test_license_email_without_name() -> None:
-    message = await LicenseEmailHandler(FakeLicenseRepository(data(line(), name="  ")))(LicenseEmail(order_id=1, user_license_ids=[1]))  # type: ignore[arg-type]
+    message = await handler(FakeLicenseRepository(data(line(), name="  ")))(LicenseEmail(order_id=1, user_license_ids=[1]))  # type: ignore[arg-type]
     assert message.params is not None
     assert "Hi," in message.params["text"]
 
 
 async def test_license_email_skipped_without_active_license() -> None:
-    message = await LicenseEmailHandler(FakeLicenseRepository(data()))(LicenseEmail(order_id=5, user_license_ids=[1]))  # type: ignore[arg-type]
+    message = await handler(FakeLicenseRepository(data()))(LicenseEmail(order_id=5, user_license_ids=[1]))  # type: ignore[arg-type]
     assert message.params is None
     assert message.idempotency_key == "license:order:5"
     assert message.skip_reason
@@ -100,5 +115,15 @@ async def test_license_email_skipped_without_active_license() -> None:
 def test_build_handlers_covers_every_kind() -> None:
     from db.models import EMAIL_KINDS
 
-    handlers = build_handlers(licenses=FakeLicenseRepository(data()))  # type: ignore[arg-type]
+    handlers = build_handlers(licenses=FakeLicenseRepository(data()), icons=FakeIcons())  # type: ignore[arg-type]
     assert set(handlers) == set(EMAIL_KINDS)
+
+
+async def test_license_email_shows_icons_that_exist() -> None:
+    repo = FakeLicenseRepository(data(line("Trim Assist"), line("Reel Lab", "BBBB-0000-0000-0001")))
+    message = await handler(repo, FakeIcons("com.fcpxstudio.ReelLab"))(LicenseEmail(order_id=1, user_license_ids=[1, 2]))  # type: ignore[arg-type]
+    assert message.params is not None
+    html = message.params["html"]
+    assert html.count("<img src=\"https://icons.test/") == 1
+    assert "https://icons.test/com.fcpxstudio.ReelLab.png" in html
+    assert "icons.test" not in message.params["text"]

@@ -12,7 +12,11 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:32px;">
           <tr>
             <td>
-              <p style="margin:0 0 24px;font-size:20px;font-weight:600;">FCPX Studio</p>
+              <p style="margin:0 0 36px;">
+                <a href="{{ website_url }}" style="display:inline-block;">
+                  <img src="{{ logo_url }}" width="110" height="44" alt="FCPX Studio" style="display:block;border:0;width:110px;height:auto;font-size:18px;font-weight:600;color:#18181b;">
+                </a>
+              </p>
               <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Hi{% if customer_name %} {{ customer_name }}{% endif %},</p>
               <p style="margin:0 0 24px;font-size:15px;line-height:1.5;">
                 Thank you for your order (<span style="color:#71717a;">{{ paddle_order_id }}</span>).
@@ -23,9 +27,18 @@
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid #e4e4e7;border-radius:8px;">
                 <tr>
                   <td style="padding:16px;">
-                    <p style="margin:0 0 12px;font-size:16px;font-weight:600;">
-                      {{ product.name }}{% if product.version %} <span style="font-weight:400;color:#71717a;">{{ product.version }}</span>{% endif %}
-                    </p>
+                    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 12px;">
+                      <tr>
+                        {% if product.icon_url %}
+                        <td style="padding:0 12px 0 0;vertical-align:middle;">
+                          <img src="{{ product.icon_url }}" width="40" height="40" alt="" style="display:block;border:0;width:40px;height:40px;">
+                        </td>
+                        {% endif %}
+                        <td style="vertical-align:middle;font-size:16px;font-weight:600;">
+                          {{ product.name }}{% if product.version %} <span style="font-weight:400;color:#71717a;">{{ product.version }}</span>{% endif %}
+                        </td>
+                      </tr>
+                    </table>
                     {% for license in product.licenses %}
                     <p style="margin:0 0 4px;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:17px;letter-spacing:1px;background:#f4f4f5;border-radius:6px;padding:10px 12px;">{{ license.key }}</p>
                     <p style="margin:0 0 12px;font-size:13px;color:#71717a;">
@@ -33,7 +46,7 @@
                     </p>
                     {% endfor %}
                     {% if product.download_url %}
-                    <a href="{{ product.download_url }}" style="display:inline-block;margin-top:4px;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 16px;border-radius:6px;">Download the installer</a>
+                    <a href="{{ product.download_url }}" style="display:inline-block;margin-top:4px;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 16px;border-radius:6px;">Download</a>
                     {% endif %}
                   </td>
                 </tr>
@@ -41,8 +54,8 @@
               {% endfor %}
 
               <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">
-                <strong>To activate:</strong> open the extension in Final Cut Pro, paste your key and click Activate.
-                An internet connection is needed for activation.
+                <strong>To activate:</strong> run the installer and enter your license key when prompted.
+                It installs or updates the extension on your Mac and registers your license.
               </p>
               <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">
                 Keep this email: you'll need the key again if you reinstall or change machines.

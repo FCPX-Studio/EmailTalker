@@ -40,7 +40,7 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 
 # Application code (.env is excluded via .dockerignore; settings come from env_file at runtime)
-COPY config.py handlers.py listener.py resend_api.py sender.py ./
+COPY config.py handlers.py icons.py listener.py resend_api.py sender.py ./
 COPY repositories ./repositories
 COPY schemas ./schemas
 COPY templates ./templates

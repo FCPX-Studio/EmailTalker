@@ -15,6 +15,8 @@ class LicenseLine:
     """One license key of the order, as the email shows it"""
 
     product_name: str
+    # Product.bundle_id: finds the product's icon on the website (icons.ProductIcons)
+    bundle_id: str
     # ProductVersion.label of the product's current version, None if it has none
     version: str | None
     # ProductVersion.download_path of that version, relative to DOWNLOAD_STORAGE_BASE_URL
@@ -86,6 +88,7 @@ def _line(license: UserLicenseRow) -> LicenseLine:
     version = product.version
     return LicenseLine(
         product_name=product.name,
+        bundle_id=product.bundle_id,
         version=version.label if version else None,
         download_path=version.download_path if version else None,
         license_name=license.product_license.name,
