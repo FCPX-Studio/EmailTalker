@@ -1,0 +1,25 @@
+Hi{% if customer_name %} {{ customer_name }}{% endif %},
+
+Thank you for your order ({{ paddle_order_id }}). Here {{ "is your license key" if license_count == 1 else "are your license keys" }}.
+
+{% for product in products %}
+{{ product.name }}{% if product.version %} {{ product.version }}{% endif %}
+
+{% for license in product.licenses %}
+  {{ license.key }}
+  {{ license.name }} · {{ license.seats }} {{ "machine" if license.seats == 1 else "machines" }}{% if license.expires %} · valid until {{ license.expires }}{% endif %}
+
+{% endfor %}
+{% if product.download_url %}
+  Download the installer: {{ product.download_url }}
+{% endif %}
+
+{% endfor %}
+To activate: open the extension in Final Cut Pro, paste your key and click Activate. An internet connection is needed for activation.
+
+Keep this email: you'll need the key again if you reinstall or change machines.
+
+Questions? Reply to this email or write to {{ support_email }}.
+
+FCPX Studio
+{{ website_url }}

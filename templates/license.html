@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your FCPX Studio {{ "license key" if license_count == 1 else "license keys" }}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;color:#18181b;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:12px;padding:32px;">
+          <tr>
+            <td>
+              <p style="margin:0 0 24px;font-size:20px;font-weight:600;">FCPX Studio</p>
+              <p style="margin:0 0 16px;font-size:15px;line-height:1.5;">Hi{% if customer_name %} {{ customer_name }}{% endif %},</p>
+              <p style="margin:0 0 24px;font-size:15px;line-height:1.5;">
+                Thank you for your order (<span style="color:#71717a;">{{ paddle_order_id }}</span>).
+                Here {{ "is your license key" if license_count == 1 else "are your license keys" }}.
+              </p>
+
+              {% for product in products %}
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px;border:1px solid #e4e4e7;border-radius:8px;">
+                <tr>
+                  <td style="padding:16px;">
+                    <p style="margin:0 0 12px;font-size:16px;font-weight:600;">
+                      {{ product.name }}{% if product.version %} <span style="font-weight:400;color:#71717a;">{{ product.version }}</span>{% endif %}
+                    </p>
+                    {% for license in product.licenses %}
+                    <p style="margin:0 0 4px;font-family:'SF Mono',Menlo,Consolas,monospace;font-size:17px;letter-spacing:1px;background:#f4f4f5;border-radius:6px;padding:10px 12px;">{{ license.key }}</p>
+                    <p style="margin:0 0 12px;font-size:13px;color:#71717a;">
+                      {{ license.name }} · {{ license.seats }} {{ "machine" if license.seats == 1 else "machines" }}{% if license.expires %} · valid until {{ license.expires }}{% endif %}
+                    </p>
+                    {% endfor %}
+                    {% if product.download_url %}
+                    <a href="{{ product.download_url }}" style="display:inline-block;margin-top:4px;background:#18181b;color:#ffffff;text-decoration:none;font-size:14px;font-weight:600;padding:10px 16px;border-radius:6px;">Download the installer</a>
+                    {% endif %}
+                  </td>
+                </tr>
+              </table>
+              {% endfor %}
+
+              <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">
+                <strong>To activate:</strong> open the extension in Final Cut Pro, paste your key and click Activate.
+                An internet connection is needed for activation.
+              </p>
+              <p style="margin:0 0 12px;font-size:14px;line-height:1.5;">
+                Keep this email: you'll need the key again if you reinstall or change machines.
+              </p>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.5;">
+                Questions? Reply to this email or write to <a href="mailto:{{ support_email }}" style="color:#18181b;">{{ support_email }}</a>.
+              </p>
+              <p style="margin:0;font-size:13px;color:#a1a1aa;">
+                FCPX Studio · <a href="{{ website_url }}" style="color:#a1a1aa;">{{ website_url | replace("https://", "") }}</a>
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
