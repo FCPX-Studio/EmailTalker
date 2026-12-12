@@ -4,6 +4,7 @@ from handlers import EmailHandler, build_handlers
 from repositories import EmailRepository
 from resend_api import ResendAPI
 from sender import EmailSender
+from trial_scanner import TrialScanner
 
 from events import EventConsumer, SendEmail, close_redis
 from events.streams import SEND_EMAILS
@@ -46,7 +47,8 @@ async def hot_event(event: SendEmail, handlers: dict[str, EmailHandler], sender:
 
 async def main() -> None:
     """
-    Consume until SIGINT/SIGTERM. An infrastructure failure (Redis down...) is not caught:
+    Consume until SIGINT/SIGTERM, with the trial scanner alongside (TRIAL_EMAILS_ENABLED).
+    An infrastructure failure (Redis down...) is not caught:
     the process exits non-zero and Docker's restart policy brings it back.
     """
     handlers = build_handlers()
@@ -67,12 +69,19 @@ async def main() -> None:
     async def on_event(event: SendEmail) -> None:
         await hot_event(event, handlers, sender)
 
+    # Trial expired emails: the scanner asks for them on emails:send, the consumer below sends them.
+    # A scan failure is logged inside the scanner and never stops the consumer
+    scanner = asyncio.create_task(TrialScanner().run()) if settings.TRIAL_EMAILS_ENABLED else None
+
     logger.info("Handling email kinds: %s", ", ".join(handlers))
     try:
         await consumer.run(on_event)
     except asyncio.CancelledError:
         logger.info("Shutting down")
     finally:
+        if scanner is not None:
+            scanner.cancel()
+            await asyncio.gather(scanner, return_exceptions=True)
         await close_redis()
         close_db()
 

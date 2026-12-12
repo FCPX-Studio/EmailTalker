@@ -8,17 +8,19 @@ processes one message at a time.
 
 Adding an email: a SendEmail subclass in the events package, a handler here, an entry in build_handlers,
 and its kind in db EMAIL_KINDS (with a migration). Deploy EmailTalker before any producer publishes it.
+
+Kinds: "license" (asked by AuthAPI), "trial_expired" (asked by EmailTalker's own TrialScanner).
 """
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
-from events import LicenseEmail
+from events import LicenseEmail, TrialExpiredEmail
 
 from config import settings
 from icons import ProductIcons
-from repositories import LicenseLine, LicenseRepository
+from repositories import LicenseLine, LicenseRepository, TrialRepository, trial_expired_key
 from schemas.message import EmailMessage
 from templates.render import render
 
@@ -69,21 +71,77 @@ class LicenseEmailHandler:
         )
 
 
+class TrialExpiredEmailHandler:
+    """
+    kind "trial_expired": a customer's trial of a product has ended, invite them to buy a license.
+    Asked by EmailTalker's TrialScanner, once per customer and product
+    """
+
+    kind = "trial_expired"
+
+    def __init__(self, trials: TrialRepository, icons: ProductIcons) -> None:
+        self.trials = trials
+        self.icons = icons
+
+    async def __call__(self, event: TrialExpiredEmail) -> EmailMessage:
+        key = trial_expired_key(event.user_id, event.product_id)
+        data = self.trials.trial_email_data(event.user_id, event.product_id)
+        # Checked again here: the customer may have bought between the scan and this event
+        if data.purchased:
+            return EmailMessage.skip(key, self.kind, event.order_id, "the customer bought a license of the product")
+        if not data.for_sale:
+            return EmailMessage.skip(key, self.kind, event.order_id, "the product is no longer sold")
+
+        html, text = render(
+            "trial_expired",
+            customer_name=_first_name(data.customer_name),
+            product_name=data.product_name,
+            icon_url=await self.icons.url(data.bundle_id),
+            buy_url=product_url(data.bundle_id, campaign=self.kind),
+            support_email=settings.SUPPORT_EMAIL,
+            website_url=settings.WEBSITE_URL,
+            logo_url=settings.LOGO_URL,
+        )
+        params: Any = {
+            "from": settings.EMAIL_FROM,
+            "to": [data.recipient],
+            "reply_to": settings.SUPPORT_EMAIL,
+            "subject": f"Your {data.product_name} trial has ended",
+            "html": html,
+            "text": text,
+            "tags": [{"name": "kind", "value": self.kind}],
+        }
+        return EmailMessage(
+            idempotency_key=key, kind=self.kind, order_id=event.order_id, params=params, recipient=data.recipient
+        )
+
+
 def build_handlers(
-    licenses: LicenseRepository | None = None, icons: ProductIcons | None = None
+    licenses: LicenseRepository | None = None,
+    icons: ProductIcons | None = None,
+    trials: TrialRepository | None = None,
 ) -> dict[str, EmailHandler]:
     """
     Email kind (SendEmail.kind) -> handler. A kind without a handler fails its event: retried, then
     dead-lettered, so it can be replayed once the handler is deployed.
     """
+    icons = icons or ProductIcons()
     return {
-        LicenseEmailHandler.kind: LicenseEmailHandler(licenses or LicenseRepository(), icons or ProductIcons()),
+        LicenseEmailHandler.kind: LicenseEmailHandler(licenses or LicenseRepository(), icons),
+        TrialExpiredEmailHandler.kind: TrialExpiredEmailHandler(trials or TrialRepository(), icons),
     }
 
 
 def download_url(path: str) -> str:
     """Same URL as PaddleSync's storage.download_url and the website's downloadHref()"""
     return f"{settings.DOWNLOAD_STORAGE_BASE_URL.rstrip('/')}/{quote(path, safe='/')}"
+
+
+def product_url(bundle_id: str, campaign: str) -> str:
+    """Page of a product on the website (settings.PRODUCT_URL), tagged with the email's campaign"""
+    url = settings.PRODUCT_URL.replace("{bundle_id}", quote(bundle_id, safe=""))
+    query = urlencode({"utm_source": "email", "utm_medium": "email", "utm_campaign": campaign})
+    return f"{url}{'&' if '?' in url else '?'}{query}"
 
 
 def _first_name(name: str | None) -> str | None:

@@ -1,0 +1,12 @@
+Hi{% if customer_name %} {{ customer_name }}{% endif %},
+
+Your free trial of {{ product_name }} has ended. We hope you liked it!
+Buy a license to keep using it: your key arrives by email right after your purchase.
+Once you activate it, your projects that use {{ product_name }} will work again.
+
+Buy a license: {{ buy_url }}
+
+Questions, or something didn't work as expected? Reply to this email or write to {{ support_email }}: we read every message.
+
+FCPX Studio
+{{ website_url }}

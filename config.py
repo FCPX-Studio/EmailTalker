@@ -41,6 +41,18 @@ class EmailTalkerSettings(BaseSettings):
     # Icon of each product in the emails, {bundle_id} replaced by Product.bundle_id. Served by the website
     # (Web/src/app/email/icons): 404 for a product without an icon, then the email shows none. Empty: no icons
     PRODUCT_ICON_URL: str = "https://fcpxstudio.shop/email/icons/{bundle_id}.png"
+    # Page of a product on the website, {bundle_id} replaced by Product.bundle_id. Served by the website
+    # (Web/src/app/go/[bundleId]): redirects to the product's page. Linked by the trial expired email
+    PRODUCT_URL: str = "https://fcpxstudio.shop/go/{bundle_id}"
+
+    # Trial expired emails (TrialScanner): finds the trials that ended and asks for their email on emails:send.
+    # False: no scan (the emails already asked are still sent)
+    TRIAL_EMAILS_ENABLED: bool = True
+    # Hours between two scans. The first runs at startup: a restart rescans, which sends nothing twice
+    TRIAL_SCAN_INTERVAL_HOURS: float = 24
+    # Trials that ended more than this many days ago are never emailed: a scan missed for a while still finds
+    # the recent ones, and the first deploy doesn't email every trial that ever ended
+    TRIAL_EXPIRED_MAX_AGE_DAYS: int = 3
 
 
 settings = EmailTalkerSettings()  # type: ignore

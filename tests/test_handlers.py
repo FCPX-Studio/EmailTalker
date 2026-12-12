@@ -1,9 +1,9 @@
 from datetime import UTC, datetime
 
-from events import LicenseEmail
+from events import LicenseEmail, TrialExpiredEmail
 
-from handlers import LicenseEmailHandler, build_handlers
-from repositories import LicenseEmailData, LicenseLine
+from handlers import LicenseEmailHandler, TrialExpiredEmailHandler, build_handlers
+from repositories import LicenseEmailData, LicenseLine, TrialEmailData
 
 
 def line(product: str = "Trim Assist", key: str = "AAAA-BBBB-CCCC-DDDD", **overrides) -> LicenseLine:
@@ -39,6 +39,9 @@ class FakeIcons:
 
     async def urls(self, bundle_ids: list[str]) -> dict[str, str | None]:
         return {b: (f"https://icons.test/{b}.png" if b in self.with_icon else None) for b in bundle_ids}
+
+    async def url(self, bundle_id: str) -> str | None:
+        return (await self.urls([bundle_id]))[bundle_id]
 
 
 def handler(repo: FakeLicenseRepository, icons: FakeIcons | None = None) -> LicenseEmailHandler:
@@ -115,7 +118,9 @@ async def test_license_email_skipped_without_active_license() -> None:
 def test_build_handlers_covers_every_kind() -> None:
     from db.models import EMAIL_KINDS
 
-    handlers = build_handlers(licenses=FakeLicenseRepository(data()), icons=FakeIcons())  # type: ignore[arg-type]
+    handlers = build_handlers(
+        licenses=FakeLicenseRepository(data()), icons=FakeIcons(), trials=FakeTrialRepository(trial_data())  # type: ignore[arg-type]
+    )
     assert set(handlers) == set(EMAIL_KINDS)
 
 
@@ -127,3 +132,81 @@ async def test_license_email_shows_icons_that_exist() -> None:
     assert html.count("<img src=\"https://icons.test/") == 1
     assert "https://icons.test/com.fcpxstudio.ReelLab.png" in html
     assert "icons.test" not in message.params["text"]
+
+
+# --- trial_expired ---------------------------------------------------------------------------------------------
+
+
+def trial_data(**overrides) -> TrialEmailData:
+    values = dict(
+        recipient="jo@example.com",
+        customer_name="Jo Doe",
+        product_name="Trim Assist",
+        bundle_id="com.fcpxstudio.TrimAssist",
+        purchased=False,
+        for_sale=True,
+    )
+    values.update(overrides)
+    return TrialEmailData(**values)
+
+
+class FakeTrialRepository:
+    def __init__(self, data: TrialEmailData) -> None:
+        self.data = data
+        self.calls: list[tuple[int, int]] = []
+
+    def trial_email_data(self, user_id: int, product_id: int) -> TrialEmailData:
+        self.calls.append((user_id, product_id))
+        return self.data
+
+
+TRIAL_EVENT = TrialExpiredEmail(order_id=9, user_id=3, product_id=5)
+
+
+async def test_trial_expired_email() -> None:
+    repo = FakeTrialRepository(trial_data())
+    icons = FakeIcons("com.fcpxstudio.TrimAssist")
+    message = await TrialExpiredEmailHandler(repo, icons)(TRIAL_EVENT)  # type: ignore[arg-type]
+
+    assert repo.calls == [(3, 5)]
+    assert message.idempotency_key == "trial_expired:user:3:product:5"
+    assert (message.kind, message.order_id, message.recipient) == ("trial_expired", 9, "jo@example.com")
+    params = message.params
+    assert params is not None
+    assert params["to"] == ["jo@example.com"]
+    assert params["reply_to"] == "contact@fcpxstudio.shop"
+    assert params["subject"] == "Your Trim Assist trial has ended"
+    assert params["tags"] == [{"name": "kind", "value": "trial_expired"}]
+    buy_url = (
+        "https://fcpxstudio.shop/go/com.fcpxstudio.TrimAssist"
+        "?utm_source=email&amp;utm_medium=email&amp;utm_campaign=trial_expired"
+    )
+    assert buy_url in params["html"]
+    assert buy_url.replace("&amp;", "&") in params["text"]
+    assert "https://icons.test/com.fcpxstudio.TrimAssist.png" in params["html"]
+    for body in (params["html"], params["text"]):
+        assert "Hi Jo," in body
+        assert "Trim Assist" in body
+
+
+async def test_trial_expired_email_escapes_html() -> None:
+    repo = FakeTrialRepository(trial_data(product_name="<b>Tool</b>", customer_name="<i>Jo</i>"))
+    message = await TrialExpiredEmailHandler(repo, FakeIcons())(TRIAL_EVENT)  # type: ignore[arg-type]
+    assert message.params is not None
+    assert "<b>Tool</b>" not in message.params["html"] and "&lt;b&gt;Tool&lt;/b&gt;" in message.params["html"]
+    assert "<i>Jo</i>" not in message.params["html"]
+
+
+async def test_trial_expired_email_skipped_when_purchased() -> None:
+    repo = FakeTrialRepository(trial_data(purchased=True))
+    message = await TrialExpiredEmailHandler(repo, FakeIcons())(TRIAL_EVENT)  # type: ignore[arg-type]
+    assert message.params is None
+    assert message.idempotency_key == "trial_expired:user:3:product:5"
+    assert message.skip_reason and "bought" in message.skip_reason
+
+
+async def test_trial_expired_email_skipped_when_not_for_sale() -> None:
+    repo = FakeTrialRepository(trial_data(for_sale=False))
+    message = await TrialExpiredEmailHandler(repo, FakeIcons())(TRIAL_EVENT)  # type: ignore[arg-type]
+    assert message.params is None
+    assert message.skip_reason and "no longer sold" in message.skip_reason
