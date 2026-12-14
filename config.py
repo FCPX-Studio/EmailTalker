@@ -30,9 +30,6 @@ class EmailTalkerSettings(BaseSettings):
     # Seconds before a call to Resend is abandoned (the event is then retried)
     RESEND_TIMEOUT_SECONDS: int = 30
 
-    # Public base URL of the download storage (Cloudflare R2 bucket), as in PaddleSync. Required:
-    # the license email links each product's installer (ProductVersion.download_path is relative to it)
-    DOWNLOAD_STORAGE_BASE_URL: str
     # Website, linked in the emails' footer
     WEBSITE_URL: str = "https://fcpxstudio.shop"
     # Logo at the top of the emails: a public URL (mail clients block embedded images), served by the website

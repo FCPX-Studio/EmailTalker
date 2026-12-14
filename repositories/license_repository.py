@@ -19,8 +19,8 @@ class LicenseLine:
     bundle_id: str
     # ProductVersion.label of the product's current version, None if it has none
     version: str | None
-    # ProductVersion.download_path of that version, relative to DOWNLOAD_STORAGE_BASE_URL
-    download_path: str | None
+    # ProductVersion.download_url of that version: the installer's public URL, linked as is
+    download_url: str | None
     # ProductLicense.name, e.g. "2 seats", "Lifetime"
     license_name: str
     # Secret: never log it
@@ -90,7 +90,7 @@ def _line(license: UserLicenseRow) -> LicenseLine:
         product_name=product.name,
         bundle_id=product.bundle_id,
         version=version.label if version else None,
-        download_path=version.download_path if version else None,
+        download_url=version.download_url if version else None,
         license_name=license.product_license.name,
         license_key=license.license_key,
         activation_seats=license.activation_seats,

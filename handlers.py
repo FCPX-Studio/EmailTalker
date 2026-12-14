@@ -132,11 +132,6 @@ def build_handlers(
     }
 
 
-def download_url(path: str) -> str:
-    """Same URL as PaddleSync's storage.download_url and the website's downloadHref()"""
-    return f"{settings.DOWNLOAD_STORAGE_BASE_URL.rstrip('/')}/{quote(path, safe='/')}"
-
-
 def product_url(bundle_id: str, campaign: str) -> str:
     """Page of a product on the website (settings.PRODUCT_URL), tagged with the email's campaign"""
     url = settings.PRODUCT_URL.replace("{bundle_id}", quote(bundle_id, safe=""))
@@ -166,7 +161,7 @@ def _products(lines: list[LicenseLine], icons: dict[str, str | None]) -> list[di
                 "name": line.product_name,
                 "version": line.version,
                 "icon_url": icons.get(line.bundle_id),
-                "download_url": download_url(line.download_path) if line.download_path else None,
+                "download_url": line.download_url,
                 "licenses": [],
             },
         )

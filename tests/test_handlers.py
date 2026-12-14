@@ -11,7 +11,7 @@ def line(product: str = "Trim Assist", key: str = "AAAA-BBBB-CCCC-DDDD", **overr
         product_name=product,
         bundle_id=f"com.fcpxstudio.{product.replace(' ', '')}",
         version="1.2.0",
-        download_path="trim-assist/Trim Assist 1.2.0.pkg",
+        download_url="https://downloads.test/trim-assist/Trim%20Assist%201.2.0.pkg",
         license_name="Lifetime",
         license_key=key,
         activation_seats=2,
@@ -72,15 +72,16 @@ async def test_license_email() -> None:
         assert "txn_1" in body
         assert "Trim Assist" in body and "1.2.0" in body
         assert "2 machines" in body
-    # Each path segment percent-encoded, as the website's downloadHref()
+    # The stored ProductVersion.download_url, linked as is
     assert "https://downloads.test/trim-assist/Trim%20Assist%201.2.0.pkg" in params["text"]
+    assert 'href="https://downloads.test/trim-assist/Trim%20Assist%201.2.0.pkg"' in params["html"]
 
 
 async def test_license_email_groups_keys_by_product() -> None:
     lines = [
         line("Trim Assist", "AAAA-0000-0000-0001"),
         line("Trim Assist", "AAAA-0000-0000-0002"),
-        line("Reel Lab", "BBBB-0000-0000-0001", version=None, download_path=None, license_name="1 year",
+        line("Reel Lab", "BBBB-0000-0000-0001", version=None, download_url=None, license_name="1 year",
              activation_seats=1, expires_at=datetime(2027, 12, 12, tzinfo=UTC)),
     ]
     message = await handler(FakeLicenseRepository(data(*lines)))(LicenseEmail(order_id=1, user_license_ids=[1, 2, 3]))  # type: ignore[arg-type]

@@ -3,7 +3,6 @@ import os
 # config.settings is built at import time and requires these. MQTT off: tests never reach a broker
 os.environ.setdefault("RESEND_API_KEY", "re_test")
 os.environ.setdefault("EMAIL_FROM", "FCPX Studio <licenses@fcpxstudio.test>")
-os.environ.setdefault("DOWNLOAD_STORAGE_BASE_URL", "https://downloads.test/")
 os.environ.setdefault("LOG_SERVICE", "emailtalker")
 os.environ.setdefault("MQTT_ENABLED", "false")
 
