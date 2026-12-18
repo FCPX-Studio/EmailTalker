@@ -33,9 +33,9 @@ class EmailTalkerSettings(BaseSettings):
     # Seconds before a call to Resend is abandoned (the event is then retried)
     RESEND_TIMEOUT_SECONDS: int = 30
     # Calls to Resend per second, all kinds together (emails, contacts, segments). Resend rate limits the whole
-    # team (2 per second by default): above it, a call fails with 429 and its event is retried minutes later.
-    # 0: no limit
-    RESEND_MAX_REQUESTS_PER_SECOND: float = 2
+    # team (10 per second on our account): above it, a call fails with 429 and its event is retried minutes later.
+    # Kept at half, leaving room for other callers of the same account. 0: no limit
+    RESEND_MAX_REQUESTS_PER_SECOND: float = 5
 
     # Website, linked in the emails' footer
     WEBSITE_URL: str = "https://fcpxstudio.shop"

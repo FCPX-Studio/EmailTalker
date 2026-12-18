@@ -1,6 +1,7 @@
 """
-emails:add_to_segment: adds the customer of an order to the Resend segment of each product of the order, for
-the product update broadcasts sent from the Resend dashboard. Every order counts: free, trial or paid.
+emails:add_to_segment: adds the customer of an order to the Resend segment of each plugin of the order, for
+the product update broadcasts sent from the Resend dashboard. Every order counts: free, trial or paid. Assets
+get no segment (ContactRepository.SEGMENT_PRODUCT_TYPES): an order of assets only adds no contact.
 
 A segment is named after Product.bundle_id, found or created by ResendAPI.segment_id. The contact is created
 the first time, with its name. A contact that already exists only gets the segments it lacks: its name and its
@@ -29,7 +30,7 @@ class SegmentSync:
         # Sync DB call: blocks the loop for one short query, like the email handlers
         contact = self.contacts.order_contact(event.order_id)
         if not contact.bundle_ids:
-            logger.info("Order %s: no product, no segment", event.order_id)
+            logger.info("Order %s: no plugin, no segment", event.order_id)
             return
 
         segment_ids = [await self.provider.segment_id(bundle_id) for bundle_id in contact.bundle_ids]
