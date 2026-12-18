@@ -19,7 +19,10 @@ class EmailTalkerSettings(BaseSettings):
     )
 
     APP_NAME: str = "EmailTalker"
-    APP_DESCRIPTION: str = "Sends the emails asked on the emails:send stream, through Resend."
+    APP_DESCRIPTION: str = (
+        "Sends the emails asked on the emails:send stream, and adds customers to the Resend segments of their "
+        "products (emails:add_to_segment), through Resend."
+    )
 
     # Resend API key (re_…). Required: the service doesn't start without it
     RESEND_API_KEY: SecretStr
@@ -29,6 +32,10 @@ class EmailTalkerSettings(BaseSettings):
     SUPPORT_EMAIL: str = "contact@fcpxstudio.shop"
     # Seconds before a call to Resend is abandoned (the event is then retried)
     RESEND_TIMEOUT_SECONDS: int = 30
+    # Calls to Resend per second, all kinds together (emails, contacts, segments). Resend rate limits the whole
+    # team (2 per second by default): above it, a call fails with 429 and its event is retried minutes later.
+    # 0: no limit
+    RESEND_MAX_REQUESTS_PER_SECOND: float = 2
 
     # Website, linked in the emails' footer
     WEBSITE_URL: str = "https://fcpxstudio.shop"

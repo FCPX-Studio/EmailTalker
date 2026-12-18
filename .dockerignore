@@ -11,4 +11,4 @@ Dockerfile
 .dockerignore
 README.md
 .preview/
-preview.py
+scripts/

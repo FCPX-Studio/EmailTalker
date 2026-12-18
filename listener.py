@@ -1,13 +1,14 @@
 from logger import logger
 from config import settings
 from handlers import EmailHandler, build_handlers
-from repositories import EmailRepository
+from repositories import ContactRepository, EmailRepository
 from resend_api import ResendAPI
+from segment_sync import SegmentSync
 from sender import EmailSender
 from trial_scanner import TrialScanner
 
-from events import EventConsumer, SendEmail, close_redis
-from events.streams import SEND_EMAILS
+from events import AddToSegment, EventConsumer, SendEmail, close_redis
+from events.streams import ADD_TO_SEGMENT, SEND_EMAILS
 
 from db import close_db
 
@@ -47,41 +48,56 @@ async def hot_event(event: SendEmail, handlers: dict[str, EmailHandler], sender:
 
 async def main() -> None:
     """
-    Consume until SIGINT/SIGTERM, with the trial scanner alongside (TRIAL_EMAILS_ENABLED).
-    An infrastructure failure (Redis down...) is not caught:
-    the process exits non-zero and Docker's restart policy brings it back.
+    Consume emails:send and emails:add_to_segment side by side, until SIGINT/SIGTERM,
+    with the trial scanner alongside (TRIAL_EMAILS_ENABLED). Two consumers, so a slow or failing segment sync
+    never delays an email: each stream has its own retries and dead letter.
+    An infrastructure failure (Redis down...) is not caught: the process exits non-zero and Docker's restart
+    policy brings it back.
     """
     handlers = build_handlers()
-    sender = EmailSender(
-        EmailRepository(),
-        ResendAPI(settings.RESEND_API_KEY.get_secret_value(), timeout_seconds=settings.RESEND_TIMEOUT_SECONDS),
+    provider = ResendAPI(
+        settings.RESEND_API_KEY.get_secret_value(),
+        timeout_seconds=settings.RESEND_TIMEOUT_SECONDS,
+        max_requests_per_second=settings.RESEND_MAX_REQUESTS_PER_SECOND,
     )
-    consumer = EventConsumer(SEND_EMAILS, group="emailtalker")
+    sender = EmailSender(EmailRepository(), provider)
+    segment_sync = SegmentSync(ContactRepository(), provider)
 
     # Clean shutdown on Ctrl+C / `docker stop`. A message interrupted mid-handler
-    # stays pending in Redis and is retried, which is fine since sends are idempotent.
+    # stays pending in Redis and is retried, which is fine since every handler is idempotent.
     task = asyncio.current_task()
     assert task is not None  # always set inside asyncio.run()
     loop = asyncio.get_running_loop()
     for sig in (signal.SIGINT, signal.SIGTERM):
         loop.add_signal_handler(sig, task.cancel)
 
-    async def on_event(event: SendEmail) -> None:
+    async def on_email(event: SendEmail) -> None:
         await hot_event(event, handlers, sender)
 
-    # Trial expired emails: the scanner asks for them on emails:send, the consumer below sends them.
+    async def on_add_to_segment(event: AddToSegment) -> None:
+        # Same error policy as hot_event: anything raised is retried, then dead-lettered (emails:add_to_segment:dead)
+        await segment_sync(event)
+
+    consumers = [
+        asyncio.create_task(EventConsumer(SEND_EMAILS, group="emailtalker").run(on_email)),
+        asyncio.create_task(EventConsumer(ADD_TO_SEGMENT, group="emailtalker").run(on_add_to_segment)),
+    ]
+
+    # Trial expired emails: the scanner asks for them on emails:send, the consumer above sends them.
     # A scan failure is logged inside the scanner and never stops the consumer
     scanner = asyncio.create_task(TrialScanner().run()) if settings.TRIAL_EMAILS_ENABLED else None
 
-    logger.info("Handling email kinds: %s", ", ".join(handlers))
+    logger.info("Handling email kinds: %s, and %s", ", ".join(handlers), ADD_TO_SEGMENT)
+    background = [*consumers, *([scanner] if scanner is not None else [])]
     try:
-        await consumer.run(on_event)
+        # A consumer that fails (Redis down...) raises here: the others are cancelled below, the process exits
+        await asyncio.gather(*consumers)
     except asyncio.CancelledError:
         logger.info("Shutting down")
     finally:
-        if scanner is not None:
-            scanner.cancel()
-            await asyncio.gather(scanner, return_exceptions=True)
+        for running in background:
+            running.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
         await close_redis()
         close_db()
 
